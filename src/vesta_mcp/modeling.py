@@ -6,42 +6,82 @@ import json
 import math
 import operator
 import re
+import tempfile
 from collections import Counter
 from collections.abc import Sequence
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+from ase import Atoms
 from ase.io import read as ase_read
 from ase.io import write as ase_write
+from ase.io.formats import UnknownFileTypeError, filetype, get_ioformat
 from pymatgen.core import Structure
 from pymatgen.io.ase import AseAtomsAdaptor
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer, SymmetryUndeterminedError
 
 
-def _load_structure(input_path: str | Path) -> Structure:
+def _input_file(input_path: str | Path) -> Path:
     path = Path(input_path).resolve()
     if not path.is_file():
         raise FileNotFoundError(f"Structure file not found: {path}")
+    if not path.stat().st_size:
+        raise ValueError(f"Structure file is empty: {path}")
+    return path
+
+
+def _read_atoms(path: Path) -> Atoms:
     try:
-        return Structure.from_file(str(path))
+        atoms = ase_read(str(path), do_not_split_by_at_sign=True)
+    except (UnknownFileTypeError, ValueError, EOFError, IndexError, StopIteration) as exc:
+        raise ValueError(f"Cannot read structure file {path}: {exc or type(exc).__name__}") from exc
+    if not len(atoms):
+        raise ValueError(f"Structure contains no atoms: {path}")
+    return atoms
+
+
+def _load_structure(path: Path) -> Structure:
+    try:
+        struct = Structure.from_file(str(path))
     except ValueError:
-        atoms = ase_read(str(path))
-        if not atoms.pbc.any() or abs(atoms.cell.volume) < 1e-8:
+        atoms = _read_atoms(path)
+        if not atoms.pbc.any() or atoms.cell.rank != 3 or abs(atoms.cell.volume) < 1e-8:
             raise ValueError(f"Structure has no periodic lattice: {path}")
-        return AseAtomsAdaptor.get_structure(atoms)
+        struct = AseAtomsAdaptor.get_structure(atoms)
+    if not len(struct):
+        raise ValueError(f"Structure contains no atoms: {path}")
+    return struct
 
 
-def _write_structure(struct: Structure, output_path: str | Path) -> Path:
+def _write_structure(struct: Structure, input_path: Path, output_path: str | Path) -> Path:
     out_path = Path(output_path).resolve()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    if out_path == input_path or (out_path.is_file() and out_path.samefile(input_path)):
+        raise ValueError("Input and output must be different files.")
+    if out_path.is_dir():
+        raise ValueError(f"Structure output path is a directory: {out_path}")
     suffix = out_path.suffix.lower()
+    ase_format = None
     if suffix == ".vasp" or out_path.name.upper().startswith(("POSCAR", "CONTCAR")):
-        struct.to(filename=str(out_path), fmt="poscar")
+        fmt = "poscar"
     elif suffix in {".cif", ".json", ".xsf", ".cssr", ".yaml", ".yml"}:
-        struct.to(filename=str(out_path))
+        fmt = "yaml" if suffix == ".yml" else suffix[1:]
     else:
-        ase_write(str(out_path), AseAtomsAdaptor.get_atoms(struct))
+        try:
+            ase_format = get_ioformat(filetype(str(out_path), read=False))
+            if not ase_format.can_write:
+                raise UnknownFileTypeError(ase_format.name)
+        except UnknownFileTypeError as exc:
+            raise ValueError(f"Unsupported structure output format: {out_path.name!r}") from exc
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=out_path.parent, prefix=".vesta_mcp_") as tmp:
+        staged = Path(tmp) / out_path.name
+        if ase_format is None:
+            struct.to(filename=str(staged), fmt=fmt)
+        else:
+            ase_write(str(staged), AseAtomsAdaptor.get_atoms(struct), format=ase_format.name)
+        staged.replace(out_path)
     return out_path
 
 
@@ -64,6 +104,18 @@ def _composition_counts(struct: Structure) -> dict[str, int]:
     return dict(sorted(counts.items()))
 
 
+def _validate_length(name: str, value: float, *, allow_zero: bool = False) -> None:
+    if (
+        not isinstance(value, Real)
+        or isinstance(value, bool)
+        or not math.isfinite(value)
+        or value < 0
+        or (value == 0 and not allow_zero)
+    ):
+        allowed = "non-negative" if allow_zero else "positive"
+        raise ValueError(f"{name} must be finite and {allowed}, got {value!r}")
+
+
 def parse_scaling(scaling: str | Sequence[int] | Sequence[Sequence[int]]) -> list[int] | list[list[int]]:
     """Parse supercell scaling into `[nx, ny, nz]` or a 3x3 integer matrix."""
     if isinstance(scaling, str):
@@ -72,17 +124,21 @@ def parse_scaling(scaling: str | Sequence[int] | Sequence[Sequence[int]]) -> lis
             parsed = json.loads(raw)
             return parse_scaling(parsed)
         tokens = [t for t in re.split(r"[\s,xX;]+", raw) if t]
-        nums = [int(t) for t in tokens]
+        try:
+            nums = [int(t) for t in tokens]
+        except ValueError as exc:
+            raise ValueError(f"scaling must contain integers, got {scaling!r}") from exc
         if len(nums) == 3:
-            if any(n <= 0 for n in nums):
-                raise ValueError(f"Diagonal supercell factors must be positive, got {nums}")
-            return nums
+            return parse_scaling(nums)
         if len(nums) == 9:
             mat = [nums[0:3], nums[3:6], nums[6:9]]
             return parse_scaling(mat)
         raise ValueError(f"scaling must have 3 or 9 integers, got {scaling!r}")
 
-    items = list(scaling)
+    try:
+        items = list(scaling)
+    except TypeError as exc:
+        raise ValueError(f"Unsupported scaling format: {scaling!r}") from exc
     if len(items) == 3 and all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) for v in items):
         diag = [int(v) for v in items]
         if any(n <= 0 for n in diag):
@@ -91,12 +147,15 @@ def parse_scaling(scaling: str | Sequence[int] | Sequence[Sequence[int]]) -> lis
 
     if len(items) == 3 and all(isinstance(row, Sequence) and not isinstance(row, (str, bytes)) for row in items):
         try:
+            if any(isinstance(v, (bool, np.bool_)) for row in items for v in row):
+                raise TypeError
             mat = [[operator.index(v) for v in row] for row in items]
         except TypeError as exc:
             raise ValueError("Supercell matrix entries must be integers.") from exc
         if any(len(row) != 3 for row in mat):
             raise ValueError("3x3 supercell matrix must have 3 columns in each row.")
-        det = round(float(np.linalg.det(np.array(mat, dtype=float))))
+        (a, b, c), (d, e, f), (g, h, i) = mat
+        det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
         if det == 0:
             raise ValueError("3x3 supercell matrix must be non-singular (det != 0).")
         return mat
@@ -109,12 +168,18 @@ def parse_miller(miller: str | Sequence[int]) -> tuple[int, int, int]:
     if isinstance(miller, str):
         tokens = [t for t in re.split(r"[\s,]+", miller.strip()) if t]
         if len(tokens) == 3:
-            hkl = tuple(int(t) for t in tokens)
+            try:
+                hkl = tuple(int(t) for t in tokens)
+            except ValueError as exc:
+                raise ValueError("Miller indices must be integers.") from exc
         else:
             raise ValueError(f"Miller index must specify 3 integers (e.g. '1,1,1'), got {miller!r}")
     else:
         try:
-            vals = [operator.index(v) for v in miller]
+            vals = list(miller)
+            if any(isinstance(v, (bool, np.bool_)) for v in vals):
+                raise TypeError
+            vals = [operator.index(v) for v in vals]
         except TypeError as exc:
             raise ValueError("Miller indices must be integers.") from exc
         if len(vals) != 3:
@@ -128,14 +193,12 @@ def parse_miller(miller: str | Sequence[int]) -> tuple[int, int, int]:
 
 def inspect_structure(input_path: str | Path) -> dict[str, Any]:
     """Inspect a crystal structure file and return formula, composition, lattice, and space group."""
-    path = Path(input_path).resolve()
-    if not path.is_file():
-        raise FileNotFoundError(f"Structure file not found: {path}")
+    path = _input_file(input_path)
 
     try:
         struct = _load_structure(path)
     except ValueError:
-        atoms = ase_read(str(path))
+        atoms = _read_atoms(path)
         counts = dict(sorted(Counter(atoms.get_chemical_symbols()).items()))
         return {
             "path": str(path),
@@ -176,14 +239,14 @@ def build_supercell(
     scaling: str | Sequence[int] | Sequence[Sequence[int]],
 ) -> dict[str, Any]:
     """Create a supercell from a crystal structure and write it to output_path."""
-    in_path = Path(input_path).resolve()
-    struct = _load_structure(in_path)
     parsed_scaling = parse_scaling(scaling)
+    in_path = _input_file(input_path)
+    struct = _load_structure(in_path)
 
     initial_atoms = len(struct)
     supercell = struct.copy()
     supercell.make_supercell(parsed_scaling)
-    out_path = _write_structure(supercell, output_path)
+    out_path = _write_structure(supercell, in_path, output_path)
 
     return {
         "input_path": str(in_path),
@@ -212,14 +275,14 @@ def build_slab(
     """Cleave a surface slab along a Miller plane and add vacuum using pymatgen SlabGenerator."""
     from pymatgen.core.surface import SlabGenerator
 
-    if not math.isfinite(min_slab_size) or min_slab_size <= 0:
-        raise ValueError(f"min_slab_size must be positive, got {min_slab_size}")
-    if not math.isfinite(min_vacuum_size) or min_vacuum_size < 0:
-        raise ValueError(f"min_vacuum_size must be non-negative, got {min_vacuum_size}")
+    _validate_length("min_slab_size", min_slab_size)
+    _validate_length("min_vacuum_size", min_vacuum_size, allow_zero=True)
 
-    in_path = Path(input_path).resolve()
-    struct = _load_structure(in_path)
     hkl = parse_miller(miller)
+    if not isinstance(shift_index, (int, np.integer)) or isinstance(shift_index, bool):
+        raise ValueError(f"shift_index must be an integer, got {shift_index}")  # noqa: TRY004
+    in_path = _input_file(input_path)
+    struct = _load_structure(in_path)
 
     gen = SlabGenerator(
         initial_structure=struct,
@@ -237,7 +300,7 @@ def build_slab(
         raise ValueError(f"shift_index {shift_index} out of range (0..{len(slabs) - 1}).")
 
     slab = slabs[shift_index]
-    out_path = _write_structure(slab, output_path)
+    out_path = _write_structure(slab, in_path, output_path)
     return {
         "input_path": str(in_path),
         "output_path": str(out_path),
@@ -260,25 +323,19 @@ def add_vacuum(
     axis: int = 2,
 ) -> dict[str, Any]:
     """Add total vacuum thickness (in Angstrom) along `axis` and center atoms in the cell."""
-    if not math.isfinite(vacuum) or vacuum <= 0:
-        raise ValueError(f"vacuum must be positive, got {vacuum}")
-    if axis not in (0, 1, 2):
+    _validate_length("vacuum", vacuum)
+    if not isinstance(axis, (int, np.integer)) or isinstance(axis, bool) or axis not in (0, 1, 2):
         raise ValueError(f"axis must be 0, 1, or 2, got {axis}")
 
-    in_path = Path(input_path).resolve()
-    if not in_path.is_file():
-        raise FileNotFoundError(f"Structure file not found: {in_path}")
-
-    atoms = ase_read(str(in_path))
-    if len(atoms) == 0:
-        raise ValueError(f"Structure contains no atoms: {in_path}")
-    if atoms.cell.rank != 3:
+    in_path = _input_file(input_path)
+    atoms = _read_atoms(in_path)
+    if atoms.cell.rank != 3 or abs(atoms.cell.volume) < 1e-8:
         raise ValueError(f"Vacuum requires a 3D lattice. Use extended XYZ with a cell: {in_path}")
 
     # ASE center(vacuum=v) adds v Angstrom on each side (total vacuum = 2 * v).
     atoms.center(vacuum=vacuum / 2.0, axis=axis)
     struct = AseAtomsAdaptor.get_structure(atoms)
-    out_path = _write_structure(struct, output_path)
+    out_path = _write_structure(struct, in_path, output_path)
 
     return {
         "input_path": str(in_path),

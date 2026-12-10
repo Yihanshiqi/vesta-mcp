@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .locator import find_vesta
+from .locator import _vesta_process, find_vesta
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 _PNG_IEND = b"\x00\x00\x00\x00IEND\xaeB`\x82"
@@ -73,26 +74,8 @@ def _commit_file(src: Path, dst: Path) -> None:
     try:
         shutil.copyfile(src, tmp_dst)
         os.replace(tmp_dst, dst)
-    except Exception:
+    finally:
         tmp_dst.unlink(missing_ok=True)
-        raise
-
-
-def _terminate_process(proc: subprocess.Popen[Any]) -> None:
-    """Terminate only the specific child process spawned by this wrapper."""
-    if proc.poll() is not None:
-        return
-    try:
-        proc.terminate()
-        proc.wait(timeout=2.0)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        try:
-            proc.wait(timeout=3.0)
-        except subprocess.TimeoutExpired:
-            pass
-    except OSError:
-        pass
 
 
 def _is_complete_png(path: Path) -> int:
@@ -132,6 +115,24 @@ def _matmul3(a: list[list[float]], b: list[list[float]]) -> list[list[float]]:
     ]
 
 
+def _validate_view(rx: float, ry: float, rz: float, scale: float | None) -> None:
+    try:
+        angles_valid = all(
+            not isinstance(angle, bool) and math.isfinite(angle) for angle in (rx, ry, rz)
+        )
+    except (TypeError, OverflowError) as exc:
+        raise ValueError("Rotation angles must be finite numbers.") from exc
+    if not angles_valid:
+        raise ValueError("Rotation angles must be finite numbers.")
+    if scale is not None:
+        try:
+            scale_valid = not isinstance(scale, bool) and math.isfinite(scale) and scale > 0
+        except (TypeError, OverflowError) as exc:
+            raise ValueError("scale must be a finite positive number.") from exc
+        if not scale_valid:
+            raise ValueError(f"scale must be a finite positive number, got {scale}")
+
+
 def patch_vesta_scene(
     vesta_text: str,
     *,
@@ -141,41 +142,37 @@ def patch_vesta_scene(
     scale: float | None = None,
 ) -> str:
     """Safely rewrite the SCENE rotation matrix and/or zoom scale in .vesta text."""
-    if scale is not None and (not math.isfinite(scale) or scale <= 0):
-        raise ValueError(f"scale must be positive, got {scale}")
-    if not all(map(math.isfinite, (rotate_x, rotate_y, rotate_z))):
-        raise ValueError("Rotation angles must be finite.")
-
-    newline = "\r\n" if "\r\n" in vesta_text else "\n"
-    lines = vesta_text.splitlines()
-
-    scene_idx: int | None = None
-    for idx, line in enumerate(lines):
-        if line.strip() == "SCENE":
-            scene_idx = idx
-            break
-    if scene_idx is None or scene_idx + 7 >= len(lines):
+    _validate_view(rotate_x, rotate_y, rotate_z, scale)
+    lines = vesta_text.splitlines(keepends=True)
+    scenes = [i for i, line in enumerate(lines) if line.strip() == "SCENE"]
+    if len(scenes) > 1:
+        raise ValueError("Invalid .vesta content: multiple SCENE blocks.")
+    if not scenes or scenes[0] + 7 >= len(lines):
         raise ValueError("Invalid .vesta content: missing or truncated SCENE block.")
+    start = scenes[0] + 1
+    fields = [line.split() for line in lines[start:start + 7]]
+    try:
+        values = [[float(token) for token in row] for row in fields]
+    except ValueError as exc:
+        raise ValueError("Invalid .vesta SCENE fields.") from exc
+    if [len(row) for row in values] != [4, 4, 4, 4, 2, 1, 1] or not all(
+        math.isfinite(value) for row in values for value in row
+    ):
+        raise ValueError("Invalid .vesta SCENE fields.")
 
     if rotate_x != 0.0 or rotate_y != 0.0 or rotate_z != 0.0:
-        try:
-            matrix4 = [[float(tok) for tok in lines[scene_idx + 1 + r].split()] for r in range(4)]
-        except ValueError as exc:
-            raise ValueError("Invalid .vesta SCENE rotation matrix.") from exc
-        if any(len(row) != 4 for row in matrix4):
-            raise ValueError("Invalid .vesta SCENE rotation matrix dimensions.")
-
-        old_rot = [row[:3] for row in matrix4[:3]]
+        old_rot = [row[:3] for row in values[:3]]
         new_rot = _matmul3(_rotation_matrix_xyz(rotate_x, rotate_y, rotate_z), old_rot)
-        for r in range(3):
-            row = [new_rot[r][0], new_rot[r][1], new_rot[r][2], matrix4[r][3]]
-            lines[scene_idx + 1 + r] = " ".join(f"{val:9.6f}" for val in row)
+        for i, row in enumerate(new_rot, start):
+            if not all(map(math.isfinite, row)):
+                raise ValueError("Rotation produces non-finite .vesta SCENE fields.")
+            rotation = " ".join(f"{value:9.6f}" for value in row)
+            lines[i] = re.sub(r"^[^\S\r\n]*\S+[^\S\r\n]+\S+[^\S\r\n]+\S+", rotation, lines[i])
 
     if scale is not None:
-        lines[scene_idx + 7] = f"  {scale:.3f}"
+        lines[start + 6] = re.sub(r"\S+", f"{scale:.15g}", lines[start + 6], count=1)
 
-    trailing = newline if vesta_text.endswith(("\n", "\r")) else ""
-    return newline.join(lines) + trailing
+    return "".join(lines)
 
 
 def convert_structure(
@@ -210,18 +207,10 @@ def convert_structure(
         flag = "-save" if out_path.suffix.lower() == ".vesta" else "-o"
         cmd = [str(exe), "-nogui", "-i", str(in_path), flag, str(staged_out)]
 
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            stdin=subprocess.DEVNULL,
-            text=True,
-            errors="replace",
-        )
         try:
-            stdout, stderr = proc.communicate(timeout=timeout)
+            with _vesta_process(cmd, capture=True) as proc:
+                stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            _terminate_process(proc)
             elapsed = time.perf_counter() - t0
             return ConvertResult(
                 ok=False,
@@ -290,21 +279,22 @@ def render_image(
         raise ValueError(f"poll_interval must be positive, got {poll_interval}")
     if not math.isfinite(stable_wait) or stable_wait <= 0:
         raise ValueError(f"stable_wait must be positive, got {stable_wait}")
-    if scale is not None and (not math.isfinite(scale) or scale <= 0):
-        raise ValueError(f"scale must be positive, got {scale}")
+    rx, ry, rz = (0.0 if angle is None else angle for angle in (rotate_x, rotate_y, rotate_z))
+    _validate_view(rx, ry, rz, scale)
 
     in_path = Path(input_path).resolve()
     if not in_path.is_file():
+        if in_path.suffix.lower() == ".vesta":
+            raise ValueError(f".vesta template file not found: {in_path}")
         raise FileNotFoundError(f"Input structure file not found: {in_path}")
+    if not in_path.stat().st_size:
+        raise ValueError(f"Render input file is empty: {in_path}")
 
     out_path = Path(output_path).resolve()
     if out_path.suffix.lower() != ".png":
         raise ValueError(f"render_image requires a .png output path, got {out_path.name!r}")
 
     exe = find_vesta(vesta_path)
-    rx = float(rotate_x or 0.0)
-    ry = float(rotate_y or 0.0)
-    rz = float(rotate_z or 0.0)
     needs_patch = rx != 0.0 or ry != 0.0 or rz != 0.0 or scale is not None
 
     t0 = time.perf_counter()
@@ -315,7 +305,7 @@ def render_image(
 
         if needs_patch:
             if in_path.suffix.lower() == ".vesta":
-                raw_vesta = in_path.read_text(encoding="utf-8", errors="replace")
+                template = in_path
             else:
                 temp_vesta = tmp / "base.vesta"
                 conv = convert_structure(in_path, temp_vesta, vesta_path=exe, timeout=timeout)
@@ -330,46 +320,36 @@ def render_image(
                         used_temp_vesta=True,
                         message=f"Failed to stage .vesta for scene edit: {conv.message}",
                     )
-                raw_vesta = temp_vesta.read_text(encoding="utf-8", errors="replace")
+                template = temp_vesta
 
             patched_vesta = tmp / "scene.vesta"
             patched_text = patch_vesta_scene(
-                raw_vesta,
+                template.read_bytes().decode("utf-8", errors="surrogateescape"),
                 rotate_x=rx,
                 rotate_y=ry,
                 rotate_z=rz,
                 scale=scale,
             )
-            patched_vesta.write_text(patched_text, encoding="utf-8")
+            patched_vesta.write_bytes(patched_text.encode("utf-8", errors="surrogateescape"))
             open_target = patched_vesta
 
         cmd = [str(exe), "-open", str(open_target), "-export_img", str(staged_png), "-close"]
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-        )
-
         output_bytes = 0
         exited_early = False
-        try:
+        with _vesta_process(cmd) as proc:
             deadline = t0 + timeout
             while time.perf_counter() < deadline:
                 size = _is_complete_png(staged_png)
-                if size > 0:
+                if size > 0 and time.perf_counter() + stable_wait < deadline:
                     time.sleep(stable_wait)
                     size2 = _is_complete_png(staged_png)
-                    if size2 == size and size2 > 0:
+                    if size2 == size and time.perf_counter() <= deadline:
                         output_bytes = size2
                         break
-                if proc.poll() is not None:
+                if proc.poll() is not None and not _is_complete_png(staged_png):
                     exited_early = True
-                    if not _is_complete_png(staged_png):
-                        break
-                time.sleep(poll_interval)
-        finally:
-            _terminate_process(proc)
+                    break
+                time.sleep(min(poll_interval, max(0, deadline - time.perf_counter())))
 
         elapsed = time.perf_counter() - t0
         if output_bytes > 0:
@@ -398,5 +378,8 @@ def render_image(
             elapsed_seconds=elapsed,
             output_bytes=0,
             used_temp_vesta=needs_patch,
-            message=reason,
+            message=(
+                f"{reason} VESTA rendering requires an unlocked interactive desktop "
+                "with a working OpenGL context."
+            ),
         )

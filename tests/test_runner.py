@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -50,9 +51,6 @@ SCENE
 HBOND 0 2
 """
 
-HAS_LOCAL_VESTA = Path(r"D:\VESTA\VESTA.exe").is_file() or bool(os.environ.get("VESTA_PATH"))
-
-
 def _running_vesta_pids() -> set[int]:
     if os.name != "nt":
         return set()
@@ -88,6 +86,19 @@ def test_patch_vesta_scene_errors() -> None:
         patch_vesta_scene("no scene here", scale=1.2)
     with pytest.raises(ValueError):
         patch_vesta_scene(MINIMAL_VESTA_SCENE, scale=0)
+    with pytest.raises(ValueError, match="SCENE fields"):
+        patch_vesta_scene(MINIMAL_VESTA_SCENE.replace("  1.000\nHBOND", "STYLE\nHBOND"), scale=2)
+
+
+def test_patch_vesta_preserves_surrounding_sections_and_line_endings() -> None:
+    scene = MINIMAL_VESTA_SCENE.replace("  1.000\n", "\t1.000\r\n")
+    scene = scene.replace("HBOND 0 2\n", "HBOND 0 2\r\nSTYLE\n  0")
+    assert patch_vesta_scene(scene, scale=0.00001) == scene.replace("\t1.000\r", "\t1e-05\r")
+    original = scene.splitlines(keepends=True)
+    rotated = patch_vesta_scene(scene, rotate_z=1).splitlines(keepends=True)
+    assert rotated[:2] == original[:2]
+    assert rotated[5:] == original[5:]
+    assert [line.split()[-1] for line in rotated[2:5]] == [line.split()[-1] for line in original[2:5]]
 
 
 def test_convert_structure_validation_and_timeout(tmp_path: Path) -> None:
@@ -100,22 +111,25 @@ def test_convert_structure_validation_and_timeout(tmp_path: Path) -> None:
         convert_structure(in_cif, in_cif, vesta_path=fake_exe)
 
     fake_proc = MagicMock()
+    fake_proc.__enter__.return_value = fake_proc
     fake_proc.poll.return_value = None
     fake_proc.communicate.side_effect = subprocess.TimeoutExpired(cmd=[str(fake_exe)], timeout=1.0)
-    with patch("vesta_mcp.runner.subprocess.Popen", return_value=fake_proc):
+    with patch("vesta_mcp.locator.subprocess.Popen", return_value=fake_proc):
         res = convert_structure(in_cif, tmp_path / "out.vasp", vesta_path=fake_exe, timeout=1.0)
 
     assert not res.ok
     assert res.returncode is None
     assert "timed out" in res.message
-    fake_proc.terminate.assert_called_once()
+    fake_proc.kill.assert_called_once()
+    fake_proc.wait.assert_called_once()
 
     existing = tmp_path / "out.vasp"
     existing.write_bytes(b"previous output")
     fake_proc.communicate.side_effect = None
     fake_proc.communicate.return_value = ("", "")
     fake_proc.returncode = 4294967295
-    with patch("vesta_mcp.runner.subprocess.Popen", return_value=fake_proc):
+    fake_proc.poll.return_value = 4294967295
+    with patch("vesta_mcp.locator.subprocess.Popen", return_value=fake_proc):
         assert not convert_structure(in_cif, existing, vesta_path=fake_exe).ok
     assert existing.read_bytes() == b"previous output"
 
@@ -127,7 +141,68 @@ def test_render_image_rejects_non_png(tmp_path: Path) -> None:
         render_image(in_cif, tmp_path / "out.jpg")
 
 
-@pytest.mark.skipif(not HAS_LOCAL_VESTA, reason="Local VESTA executable not available")
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"rotate_x": float("nan")}, "Rotation angles"),
+        ({"rotate_z": "bad"}, "Rotation angles"),
+        ({"scale": float("inf")}, "scale"),
+        ({}, "template file not found"),
+    ],
+)
+def test_render_rejects_invalid_view_before_launch(
+    tmp_path: Path, kwargs: dict, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        render_image(tmp_path / "missing.vesta", tmp_path / "out.png", **kwargs)
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_render_reaps_its_child_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupt: bool
+) -> None:
+    template = tmp_path / "source.vesta"
+    source = MINIMAL_VESTA_SCENE.encode().replace(b"\n", b"\r\n") + b"TITLE\r\n\xff"
+    template.write_bytes(source)
+    output = tmp_path / "out.png"
+    output.write_bytes(b"previous output")
+    sleep = [sys.executable, "-c", "import time; time.sleep(30)"]
+    popen = subprocess.Popen
+    children = []
+
+    def launch(cmd, **kwargs):
+        staged = Path(cmd[2]).read_bytes()
+        assert staged == source.replace(b"  1.000\r\n", b"  2\r\n")
+        child = popen(sleep, **kwargs)
+        children.append(child)
+        return child
+
+    sibling = popen(sleep)
+    try:
+        monkeypatch.setattr("vesta_mcp.locator.subprocess.Popen", launch)
+        if interrupt:
+            def interrupted(_path):
+                raise KeyboardInterrupt
+
+            monkeypatch.setattr("vesta_mcp.runner._is_complete_png", interrupted)
+            with pytest.raises(KeyboardInterrupt):
+                render_image(template, output, vesta_path=sys.executable, scale=2)
+        else:
+            result = render_image(template, output, vesta_path=sys.executable, scale=2, timeout=0.1)
+            assert not result.ok
+            assert "Timed out" in result.message
+            assert "OpenGL" in result.message
+        assert children[0].returncode is not None
+        assert sibling.poll() is None
+        assert output.read_bytes() == b"previous output"
+        assert template.read_bytes() == source
+    finally:
+        sibling.kill()
+        sibling.wait()
+
+
+@pytest.mark.live_vesta
+@pytest.mark.usefixtures("requires_vesta")
 def test_real_vesta_convert_formats(tmp_path: Path) -> None:
     in_cif = tmp_path / "nacl.cif"
     in_cif.write_text(NACL_CIF, encoding="utf-8")
@@ -143,7 +218,8 @@ def test_real_vesta_convert_formats(tmp_path: Path) -> None:
     assert "#VESTA_FORMAT_VERSION" in (tmp_path / "out.vesta").read_text(encoding="utf-8")
 
 
-@pytest.mark.skipif(not HAS_LOCAL_VESTA, reason="Local VESTA executable not available")
+@pytest.mark.live_vesta
+@pytest.mark.usefixtures("requires_vesta")
 def test_real_vesta_render_default_and_rotated_no_leaked_process(tmp_path: Path) -> None:
     in_cif = tmp_path / "nacl.cif"
     in_cif.write_text(NACL_CIF, encoding="utf-8")
