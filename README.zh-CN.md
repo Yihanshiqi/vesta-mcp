@@ -10,9 +10,42 @@
 > [!IMPORTANT]
 > **非官方第三方开源项目声明**：`VESTA-mcp` 是独立的第三方开源封装工具，与 VESTA 官方作者无任何从属或背书关系。本项目**不内置、也不分发** VESTA 软件本体，用户需自行从 [VESTA 官网](https://jp-minerals.org/vesta/) 下载并安装 VESTA。
 
-![VESTA-mcp 渲染的岩盐结构 NaCl 示例](docs/assets/nacl-sample.png)
+## 能实现什么功能
 
-*公开标准岩盐结构 NaCl（`a = 5.6402 Å`，456×387 px），由 `uv run vesta-mcp render nacl.cif docs/assets/nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` 渲染生成。*
+### 架构与双入口流程
+
+```mermaid
+flowchart LR
+    Agent["AI Agent"] --> CLI["CLI（高频直觉命令）"]
+    Agent --> MCP["MCP Server（强 Schema 防错校验）"]
+    CLI --> Engine["核心引擎：ASE / pymatgen 建模 + .vesta 模板 + VESTA CLI"]
+    MCP --> Engine
+    Engine --> Conv["结构信息提取与格式转换"]
+    Engine --> Model["晶体建模（扩胞 / 切面 / 真空层）"]
+    Engine --> Render["稳定 3D 渲染出图（PNG）"]
+```
+
+### 功能清单速览
+
+| 核心功能 | CLI / MCP 入口 | 功能说明 | 需要 VESTA |
+| :--- | :--- | :--- | :---: |
+| **环境诊断** | `doctor` / `vesta_doctor` | 检测本机 VESTA 版本并验证无界面 CLI 连通性 | 是 |
+| **结构信息提取** | `inspect` / `vesta_inspect` | 提取化学式、元素组成、晶格参数、体积与空间群 | 否 |
+| **无界面多格式互转** | `convert` / `vesta_convert` | 无 GUI 弹窗完成 `.cif`、`.vasp`/POSCAR、`.xyz`、`.vesta` 互转 | 是 |
+| **模板与视角可控出图** | `render` / `vesta_render` | 支持旋转视角、缩放比例与精准子进程回收的 PNG 渲染 | 是 |
+| **周期性扩超胞** | `supercell` / `vesta_build_supercell` | 按 `[nx, ny, nz]` 倍数或 3×3 整数矩阵扩展超胞 | 否 |
+| **晶面切割（Slab）** | `slab` / `vesta_build_slab` | 按密勒指数切面，支持厚度、真空层与端面移位选择 | 否 |
+| **添加真空层** | `vacuum` / `vesta_add_vacuum` | 沿 `a`/`b`/`c` 轴居中原子并设置精确双侧总真空厚度 | 否 |
+
+### 效果示例（公开标准 NaCl 建模 → 渲染对比）
+
+以下 3 张对比图（均为 456×387 px）全部基于代码生成的公开标准岩盐结构 NaCl（`Fm-3m`，`a = 5.6402 Å`），由本项目命令直接建模并渲染生成：
+
+| 原始晶胞（8 原子） | 2×2×2 超胞（64 原子） | (100) 切面 + 15 Å 真空层 |
+| :---: | :---: | :---: |
+| ![NaCl 原始晶胞](docs/assets/nacl-sample.png) | ![NaCl 2x2x2 超胞](docs/assets/nacl-supercell.png) | ![NaCl 100 切面与真空层](docs/assets/nacl-slab-vacuum.png) |
+| 岩盐结构 NaCl（`a = 5.6402 Å`） | 周期扩展超胞（`a = 11.2804 Å`） | 4 层切面居中于 `c = 23.46 Å` 晶胞 |
+| `uv run vesta-mcp render nacl.cif nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` | `uv run vesta-mcp supercell nacl.cif supercell.cif -s 2,2,2 && uv run vesta-mcp render supercell.cif nacl-supercell.png --rotate-x 18 --rotate-y 28 --scale 0.75` | `uv run vesta-mcp slab nacl.cif slab.cif -m 1,0,0 --min-slab 10 --min-vacuum 10 && uv run vesta-mcp vacuum slab.cif slab_vac.cif -v 15 --axis 2 && uv run vesta-mcp render slab_vac.cif nacl-slab-vacuum.png --rotate-x -75 --rotate-y 18 --scale 0.8` |
 
 ## 安装与配置
 

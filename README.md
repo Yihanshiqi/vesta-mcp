@@ -10,9 +10,42 @@ English | [简体中文](README.zh-CN.md)
 > [!IMPORTANT]
 > **Unofficial Third-Party Project**: `VESTA-mcp` is an independent open-source wrapper and is **not** affiliated with or endorsed by the VESTA authors. It does **not** bundle or redistribute VESTA. You must download and install VESTA separately from the [official VESTA website](https://jp-minerals.org/vesta/).
 
-![Rocksalt NaCl sample rendered by VESTA-mcp](docs/assets/nacl-sample.png)
+## What It Can Do
 
-*Public rocksalt NaCl (`a = 5.6402 Å`, 456×387 px) rendered via `uv run vesta-mcp render nacl.cif docs/assets/nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6`.*
+### Architecture & Dual-Entry Workflow
+
+```mermaid
+flowchart LR
+    Agent["AI Agent"] --> CLI["CLI (Intuitive commands)"]
+    Agent --> MCP["MCP Server (Strict Schema)"]
+    CLI --> Engine["Core Engine: ASE / pymatgen + .vesta template + VESTA CLI"]
+    MCP --> Engine
+    Engine --> Conv["Structure Inspection & Conversion"]
+    Engine --> Model["Crystal Modeling (Supercell / Slab / Vacuum)"]
+    Engine --> Render["Reliable 3D PNG Rendering"]
+```
+
+### Capabilities at a Glance
+
+| Capability | CLI / MCP Entry | What It Does | Requires VESTA |
+| :--- | :--- | :--- | :---: |
+| **Environment Diagnostics** | `doctor` / `vesta_doctor` | Detect local VESTA version and verify headless CLI connectivity | Yes |
+| **Structure Inspection** | `inspect` / `vesta_inspect` | Extract formula, composition, lattice parameters, volume, and space group | No |
+| **Headless Format Conversion** | `convert` / `vesta_convert` | Convert between `.cif`, `.vasp`/POSCAR, `.xyz`, and `.vesta` without GUI popups | Yes |
+| **Controlled 3D Rendering** | `render` / `vesta_render` | Render structures or `.vesta` scenes to PNG with custom rotation, scale, and safe PID cleanup | Yes |
+| **Supercell Expansion** | `supercell` / `vesta_build_supercell` | Expand periodic structures via `[nx, ny, nz]` factors or a 3×3 integer matrix | No |
+| **Surface Slab Cleavage** | `slab` / `vesta_build_slab` | Cleave surface slabs by Miller index with slab thickness, vacuum, and termination shift | No |
+| **Vacuum Padding** | `vacuum` / `vesta_add_vacuum` | Center atoms and set exact total vacuum thickness along axis `a`, `b`, or `c` | No |
+
+### Visual Showcase
+
+End-to-end modeling and rendering comparison generated from a public synthetic rocksalt NaCl unit cell (`Fm-3m`, `a = 5.6402 Å`, all 456×387 px PNGs):
+
+| Original Unit Cell (8 atoms) | 2×2×2 Supercell (64 atoms) | (100) Slab + 15 Å Vacuum |
+| :---: | :---: | :---: |
+| ![Original NaCl unit cell](docs/assets/nacl-sample.png) | ![NaCl 2x2x2 supercell](docs/assets/nacl-supercell.png) | ![NaCl 100 slab with vacuum](docs/assets/nacl-slab-vacuum.png) |
+| Rocksalt NaCl (`a = 5.6402 Å`) | Expanded cell (`a = 11.2804 Å`) | 4-layer slab centered in `c = 23.46 Å` |
+| `uv run vesta-mcp render nacl.cif nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` | `uv run vesta-mcp supercell nacl.cif supercell.cif -s 2,2,2 && uv run vesta-mcp render supercell.cif nacl-supercell.png --rotate-x 18 --rotate-y 28 --scale 0.75` | `uv run vesta-mcp slab nacl.cif slab.cif -m 1,0,0 --min-slab 10 --min-vacuum 10 && uv run vesta-mcp vacuum slab.cif slab_vac.cif -v 15 --axis 2 && uv run vesta-mcp render slab_vac.cif nacl-slab-vacuum.png --rotate-x -75 --rotate-y 18 --scale 0.8` |
 
 ## Installation & Setup
 
