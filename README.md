@@ -13,7 +13,7 @@ uv run vesta-mcp slab input.cif POSCAR -m 1,1,1
 uv run vesta-mcp vacuum POSCAR slab.cif -v 18
 ```
 
-VESTA resolution starts with `--vesta`, then `VESTA_PATH`, then common installation paths including `D:\VESTA\VESTA.exe`, then system `PATH`. The first two accept an executable or installation directory. `doctor` reports the version when it can identify it from the executable.
+VESTA resolution starts with `--vesta`, then `VESTA_PATH`, then common installation paths, then system `PATH`. The first two accept an executable or installation directory. `doctor` reports the version when it can identify it from the executable.
 
 Conversion runs VESTA in headless mode and requires a fresh, non-empty output. PNG rendering uses VESTA's GUI and requires an interactive desktop with OpenGL. A `.vesta` project can also serve as the render input. For modeling, use extended XYZ to carry lattice information. Vacuum specifies the total gap across both sides of the structure along the selected axis.
 

@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_CANDIDATES: tuple[Path, ...] = (
-    Path(r"D:\VESTA\VESTA.exe"),
     Path(r"C:\VESTA\VESTA.exe"),
     Path(r"C:\Program Files\VESTA\VESTA.exe"),
     Path(r"C:\Program Files (x86)\VESTA\VESTA.exe"),
@@ -99,7 +98,7 @@ def find_vesta(explicit_path: str | Path | None = None) -> Path:
     Search order:
     1. explicit_path (if provided)
     2. VESTA_PATH environment variable (file or install directory)
-    3. Default common locations (starting with D:\\VESTA\\VESTA.exe)
+    3. Default common installation locations
     4. System PATH lookup
     """
     if explicit_path is not None:

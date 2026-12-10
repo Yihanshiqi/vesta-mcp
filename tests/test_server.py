@@ -1,10 +1,12 @@
 """Exercise tool discovery, validation and calls through the real stdio CLI."""
 
+import logging
 import os
 import sys
 from pathlib import Path
 
 import anyio
+import pytest
 from ase.build import bulk
 from ase.io import write
 from mcp.client.session import ClientSession
@@ -14,15 +16,25 @@ from PIL import Image
 from vesta_mcp.locator import find_vesta
 
 
-def test_server_stdio(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "live", [False, pytest.param(True, marks=pytest.mark.live_vesta)], ids=["offline", "live"]
+)
+def test_server_stdio(
+    tmp_path: Path, live: bool, request: pytest.FixtureRequest, caplog: pytest.LogCaptureFixture
+) -> None:
+    if live:
+        request.getfixturevalue("requires_vesta")
     source = tmp_path / "silicon.cif"
     write(source, bulk("Si", "diamond", a=5.43, cubic=True))
 
     async def exercise() -> None:
+        env = {key: os.environ[key] for key in ("VESTA_PATH", "DISPLAY") if key in os.environ}
+        if not live:
+            env["VESTA_PATH"] = str(tmp_path / "missing.exe")
         params = StdioServerParameters(
             command=sys.executable,
             args=["-m", "vesta_mcp.cli", "serve"],
-            env={key: os.environ[key] for key in ("VESTA_PATH", "DISPLAY") if key in os.environ},
+            env=env,
         )
         async with (
             stdio_client(params) as (reader, writer),
@@ -125,12 +137,10 @@ def test_server_stdio(tmp_path: Path) -> None:
             )
             assert padded["ok"] and padded["num_atoms"] == slab["num_atoms"]
 
-            try:
-                executable = find_vesta()
-            except FileNotFoundError:
-                assert not doctor["ok"] and doctor["error"]
+            if not live:
+                assert not doctor["ok"] and "VESTA_PATH" in doctor["error"]
                 return
-            assert doctor["ok"] and doctor["executable"] == str(executable)
+            assert doctor["ok"] and doctor["executable"] == str(find_vesta())
             converted = await call(
                 "vesta_convert",
                 **args,
@@ -162,3 +172,8 @@ def test_server_stdio(tmp_path: Path) -> None:
             await exercise()
 
     anyio.run(run)
+    transport_errors = [
+        record.message for record in caplog.records
+        if record.name == "mcp.client.stdio" and record.levelno >= logging.ERROR
+    ]
+    assert not transport_errors, transport_errors
