@@ -37,7 +37,22 @@ Locked dependency sync and Ruff passed. Windows passed all 44 tests with VESTA 3
   - Kept the public NaCl sample at `docs/assets/nacl-sample.png` (`69,181` B, `< 200 KB`), whitelisted `docs/assets/*.png` in `.gitignore`, and deleted all temporary CIF/PNG files.
 - Verified `uv run ruff check .` (`All checks passed!`), `uv run pytest -m "not live_vesta"` (`39 passed, 5 deselected`), and zero lingering `VESTA.exe` processes (`count = 0`).
 
-## Phase 4 handoff
+## Phase 4 — Complete
 
-- Register `vesta-mcp` (`uv run vesta-mcp serve` with `VESTA_PATH`) in the local Orca MCP configuration and run end-to-end tool verification across `vesta_doctor`, `vesta_inspect`, `vesta_build_supercell`, `vesta_build_slab`, `vesta_add_vacuum`, `vesta_convert`, and `vesta_render`.
-- Confirm real MCP client round-trip responses, output PNG visual checks, and zero leftover `VESTA.exe` processes after client disconnect.
+**V1 Ready for GitHub Publish（等待主人确认建仓与 push）**
+
+- Verified the local Orca registration with `orca bot tools`. The official Python MCP client launched the exact registered command, `uv --directory F:/orca/VESTA-mcp run --quiet vesta-mcp serve`, from a directory under `%TEMP%`. The acceptance process supplied `VESTA_PATH=D:\VESTA\VESTA.exe` for the local installation.
+- `list_tools` returned all seven tools with valid input schemas and the expected properties and required fields. Raw server stdout contained nine valid JSON-RPC 2.0 frames and zero extraneous output.
+
+| MCP tool | Live result |
+| --- | --- |
+| `vesta_doctor` | Found VESTA 3.5.8 and produced a 5,196-byte headless CIF probe. |
+| `vesta_build_supercell` | Expanded an 8-atom diamond Si CIF (`a = 5.4309 Å`) to 16 atoms with `[2, 1, 1]`. |
+| `vesta_build_slab` | Cleaved the supercell along (100), producing an 8-atom slab. |
+| `vesta_add_vacuum` | Set 20 Å total vacuum along axis 2 and retained all eight atoms. |
+| `vesta_inspect` | Confirmed Si₈, `c = 29.504075 Å`, and space group Pmma (51). |
+| `vesta_convert` | Converted the padded CIF to a 5,468-byte `.vesta` project. |
+| `vesta_render` | Rendered that project with `rotate_x=18`, `rotate_y=28`, and `scale=0.6`. The 456×387 PNG was 11,268 bytes and passed signature, terminal IEND, and Pillow integrity checks. |
+
+- Removed the acceptance script and generated files from `%TEMP%`. Zero `VESTA.exe` processes remained after the MCP client disconnected and after the test suite.
+- `uv run --locked ruff check --no-cache .` passed. `uv run --locked pytest -p no:cacheprovider` passed all 44 tests, including the live VESTA tests.
