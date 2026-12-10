@@ -33,9 +33,7 @@ Cl1 Cl 0.5 0.5 0.5
 HAS_LOCAL_VESTA = Path(r"D:\VESTA\VESTA.exe").is_file() or bool(os.environ.get("VESTA_PATH"))
 
 
-def test_cli_modeling_and_serve_placeholder(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_modeling(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     in_cif = tmp_path / "nacl.cif"
     in_cif.write_text(NACL_CIF, encoding="utf-8")
 
@@ -77,11 +75,6 @@ def test_cli_modeling_and_serve_placeholder(
     vac_data = json.loads(capsys.readouterr().out)
     assert vac_data["vacuum"] == 18.0
     assert vac_out.is_file()
-
-    assert main(["serve", "--json"]) == 2
-    serve_data = json.loads(capsys.readouterr().out)
-    assert serve_data["phase"] == 2
-    assert serve_data["ok"] is False
 
 
 @pytest.mark.skipif(not HAS_LOCAL_VESTA, reason="Local VESTA executable not available")
