@@ -19,6 +19,7 @@ out/
 outputs/
 *.tmp
 *.png
+!docs/assets/*.png
 *.jpg
 *.tif
 *.eps
