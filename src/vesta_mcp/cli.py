@@ -86,8 +86,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_vac.add_argument("--axis", type=int, choices=(0, 1, 2), default=2, help="Vacuum axis (0-2).")
     p_vac.add_argument("--json", action="store_true", help="Output JSON.")
 
-    p_srv = sub.add_parser("serve", help="Start MCP stdio server (planned for Phase 2).")
-    p_srv.add_argument("--json", action="store_true", help="Output JSON.")
+    sub.add_parser("serve", help="Start the MCP stdio server.")
 
     return parser
 
@@ -161,9 +160,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "serve":
-            msg = "MCP server ('vesta-mcp serve') is scheduled for Phase 2 and not yet implemented."
-            _emit({"ok": False, "phase": 2, "message": msg}, as_json)
-            return 2
+            from .server import mcp
+
+            mcp.run(transport="stdio")
+            return 0
 
     except Exception as exc:  # noqa: BLE001 - Report backend errors at the CLI boundary.
         if as_json:
