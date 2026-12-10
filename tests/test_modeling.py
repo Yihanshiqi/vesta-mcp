@@ -18,38 +18,11 @@ from vesta_mcp.modeling import (
     parse_scaling,
 )
 
-NACL_CIF = """\
-data_NaCl
-_cell_length_a    5.6402
-_cell_length_b    5.6402
-_cell_length_c    5.6402
-_cell_angle_alpha 90
-_cell_angle_beta  90
-_cell_angle_gamma 90
-_symmetry_space_group_name_H-M 'F m -3 m'
-_symmetry_Int_Tables_number 225
-loop_
-_atom_site_label
-_atom_site_type_symbol
-_atom_site_fract_x
-_atom_site_fract_y
-_atom_site_fract_z
-Na1 Na 0.0 0.0 0.0
-Cl1 Cl 0.5 0.5 0.5
-"""
-
 
 @pytest.fixture()
 def si_cif(tmp_path: Path) -> Path:
     path = tmp_path / "si.cif"
     ase_write(path, bulk("Si", "diamond", a=5.431, cubic=True))
-    return path
-
-
-@pytest.fixture()
-def nacl_cif(tmp_path: Path) -> Path:
-    path = tmp_path / "nacl.cif"
-    path.write_text(NACL_CIF, encoding="utf-8")
     return path
 
 
@@ -123,6 +96,45 @@ def test_parse_miller_validation() -> None:
         parse_miller([1.5, 0, 0])
 
 
+@pytest.mark.parametrize("scaling", [[True, 1, 1], [[True, 0, 0], [0, 1, 0], [0, 0, 1]], 2])
+def test_scaling_rejects_non_integer_factors(scaling: object) -> None:
+    with pytest.raises(ValueError, match="scaling|integers"):
+        parse_scaling(scaling)
+
+
+@pytest.mark.parametrize(
+    ("operation", "args"),
+    [(build_supercell, ([1, 1, 1],)), (build_slab, ([1, 0, 0],)), (add_vacuum, (10,))],
+)
+def test_modeling_paths(operation, args, si_cif: Path, tmp_path: Path) -> None:
+    empty = tmp_path / "empty.cif"
+    empty.touch()
+    invalid = tmp_path / "unused" / "out.unsupported"
+    with pytest.raises(ValueError, match="empty"):
+        operation(empty, invalid, *args)
+    with pytest.raises(ValueError, match="Unsupported structure output format"):
+        operation(si_cif, invalid, *args)
+    assert not invalid.parent.exists()
+    original = si_cif.read_bytes()
+    with pytest.raises(ValueError, match="different files"):
+        operation(si_cif, si_cif, *args)
+    assert si_cif.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"miller": [0, 0, 0]}, "Miller index"),
+        ({"min_slab_size": 0}, "min_slab_size"),
+        ({"min_vacuum_size": -1}, "min_vacuum_size"),
+        ({"shift_index": 0.5}, "shift_index"),
+    ],
+)
+def test_slab_rejects_invalid_parameters(kwargs: dict, message: str, tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=message):
+        build_slab(tmp_path / "in.cif", tmp_path / "out.cif", **({"miller": [1, 0, 0]} | kwargs))
+
+
 def test_add_vacuum_centers_layer(tmp_path: Path) -> None:
     # Build a 2D buckled bilayer (thickness = 1.0 A) in a tight 4.0 A box along z.
     atoms = Atoms(
@@ -144,3 +156,5 @@ def test_add_vacuum_centers_layer(tmp_path: Path) -> None:
         add_vacuum(in_path, out_path, vacuum=-2.0)
     with pytest.raises(ValueError):
         add_vacuum(in_path, out_path, vacuum=10.0, axis=3)
+    with pytest.raises(ValueError, match="axis"):
+        add_vacuum(in_path, out_path, vacuum=10.0, axis=2.0)

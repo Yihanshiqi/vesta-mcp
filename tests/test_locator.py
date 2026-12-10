@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from vesta_mcp.locator import check_vesta, find_vesta
 
 
@@ -72,10 +74,11 @@ class TestCheckVesta(unittest.TestCase):
             exe.write_bytes(b"")
 
             fake_proc = MagicMock()
-            fake_proc.communicate.side_effect = [
-                subprocess.TimeoutExpired(cmd=[str(exe)], timeout=1.0),
-                ("", ""),
-            ]
+            fake_proc.__enter__.return_value = fake_proc
+            fake_proc.poll.return_value = None
+            fake_proc.communicate.side_effect = subprocess.TimeoutExpired(
+                cmd=[str(exe)], timeout=1.0
+            )
             with patch("vesta_mcp.locator.subprocess.Popen", return_value=fake_proc):
                 result = check_vesta(exe, timeout=1.0)
 
@@ -83,6 +86,7 @@ class TestCheckVesta(unittest.TestCase):
             self.assertIsNone(result.returncode)
             self.assertIn("timed out", result.message)
             fake_proc.kill.assert_called_once()
+            fake_proc.wait.assert_called_once()
 
     def test_missing_output_returns_failure(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -90,6 +94,7 @@ class TestCheckVesta(unittest.TestCase):
             exe.write_bytes(b"supported by VESTA 3.5.8.\n")
 
             fake_proc = MagicMock()
+            fake_proc.__enter__.return_value = fake_proc
             fake_proc.communicate.return_value = ("", "boom")
             fake_proc.returncode = 1
             with patch("vesta_mcp.locator.subprocess.Popen", return_value=fake_proc):
@@ -100,10 +105,8 @@ class TestCheckVesta(unittest.TestCase):
             self.assertEqual(result.output_bytes, 0)
             self.assertIn("boom", result.message)
 
-    @unittest.skipUnless(
-        Path(r"D:\VESTA\VESTA.exe").is_file() or bool(os.environ.get("VESTA_PATH")),
-        "Local VESTA executable not available",
-    )
+    @pytest.mark.live_vesta
+    @pytest.mark.usefixtures("requires_vesta")
     def test_real_local_vesta_connectivity(self) -> None:
         result = check_vesta(timeout=15.0)
         self.assertTrue(result.ok, msg=result.message)

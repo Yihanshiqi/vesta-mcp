@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,21 @@ DEFAULT_CANDIDATES: tuple[Path, ...] = (
 )
 
 _EXECUTABLE_NAMES: tuple[str, ...] = ("VESTA.exe", "VESTA", "vesta")
+
+
+@contextmanager
+def _vesta_process(cmd: list[str], *, capture: bool = False) -> Iterator[subprocess.Popen[str]]:
+    stream = subprocess.PIPE if capture else subprocess.DEVNULL
+    with subprocess.Popen(
+        cmd, stdin=subprocess.DEVNULL, stdout=stream, stderr=stream, text=True, errors="replace"
+    ) as proc:
+        try:
+            yield proc
+        finally:
+            # Popen owns the process handle on Windows and reaps the child on context exit.
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
 
 _MINIMAL_NACL_CIF = """\
 data_NaCl
@@ -140,21 +157,11 @@ def check_vesta(
         out_cif = tmp / "out.cif"
         in_cif.write_text(_MINIMAL_NACL_CIF, encoding="utf-8")
 
-        proc = subprocess.Popen(
-            [str(exe), "-nogui", "-i", str(in_cif), "-o", str(out_cif)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            errors="replace",
-        )
         try:
-            stdout, stderr = proc.communicate(timeout=timeout)
+            cmd = [str(exe), "-nogui", "-i", str(in_cif), "-o", str(out_cif)]
+            with _vesta_process(cmd, capture=True) as proc:
+                stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            proc.kill()
-            try:
-                proc.communicate(timeout=3)
-            except subprocess.TimeoutExpired:
-                pass
             elapsed = time.perf_counter() - t0
             return VestaCheckResult(
                 executable=exe,

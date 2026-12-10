@@ -29,6 +29,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["live_vesta: requires an installed VESTA executable (rendering also requires OpenGL)"]
 
 [tool.ruff]
 line-length = 100
