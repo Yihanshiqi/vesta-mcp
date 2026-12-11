@@ -37,15 +37,37 @@ flowchart LR
 | **晶面切割（Slab）** | `slab` / `vesta_build_slab` | 按密勒指数切面，支持厚度、真空层与端面移位选择 | 否 |
 | **添加真空层** | `vacuum` / `vesta_add_vacuum` | 沿 `a`/`b`/`c` 轴居中原子并设置精确双侧总真空厚度 | 否 |
 
-### 效果示例（公开标准 NaCl 建模 → 渲染对比）
+### 视觉展示（全功能真实运行效果）
 
-以下 3 张对比图（均为 456×387 px）全部基于代码生成的公开标准岩盐结构 NaCl（`Fm-3m`，`a = 5.6402 Å`），由本项目命令直接建模并渲染生成：
+以下全部 8 项核心能力示例均基于公开标准岩盐结构 NaCl（`Fm-3m`，`a = 5.6402 Å`，8 原子）由本项目真实运行生成：
 
-| 原始晶胞（8 原子） | 2×2×2 超胞（64 原子） | (100) 切面 + 15 Å 真空层 |
-| :---: | :---: | :---: |
-| ![NaCl 原始晶胞](docs/assets/nacl-sample.png) | ![NaCl 2x2x2 超胞](docs/assets/nacl-supercell.png) | ![NaCl 100 切面与真空层](docs/assets/nacl-slab-vacuum.png) |
-| 岩盐结构 NaCl（`a = 5.6402 Å`） | 周期扩展超胞（`a = 11.2804 Å`） | 4 层切面居中于 `c = 23.46 Å` 晶胞 |
-| `uv run vesta-mcp render nacl.cif nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` | `uv run vesta-mcp supercell nacl.cif supercell.cif -s 2,2,2 && uv run vesta-mcp render supercell.cif nacl-supercell.png --rotate-x 18 --rotate-y 28 --scale 0.75` | `uv run vesta-mcp slab nacl.cif slab.cif -m 1,0,0 --min-slab 10 --min-vacuum 10 && uv run vesta-mcp vacuum slab.cif slab_vac.cif -v 15 --axis 2 && uv run vesta-mcp render slab_vac.cif nacl-slab-vacuum.png --rotate-x -75 --rotate-y 18 --scale 0.8` |
+#### 晶体建模与三维渲染（`render` / `supercell` / `slab` / `vacuum`）
+
+| `render` — 视角与缩放可控渲染（456×387 PNG） | `supercell` — 2×2×2 周期性扩超胞（64 原子） |
+| :---: | :---: |
+| ![NaCl 原始晶胞渲染](docs/assets/nacl-sample.png) | ![NaCl 2x2x2 超胞渲染](docs/assets/nacl-supercell.png) |
+| 支持自定义旋转视角与缩放构图，兼容结构文件与 `.vesta` 样式模板场景直接输入（`vesta_render`）。 | 将 8 原子原始晶胞周期扩展为 64 原子超胞，晶格常数 `a = 11.2804 Å`（`vesta_build_supercell`）。 |
+| `uv run vesta-mcp render nacl.cif nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` | `uv run vesta-mcp supercell nacl.cif supercell.cif -s 2,2,2` |
+
+| `slab` — (100) 晶面切割（`c = 16.92 Å`） | `vacuum` — 15 Å 双侧总真空层调整（`c = 23.46 Å`） |
+| :---: | :---: |
+| ![NaCl 100 晶面切割渲染](docs/assets/nacl-slab.png) | ![NaCl 100 切面加 15 A 真空层渲染](docs/assets/nacl-slab-vacuum.png) |
+| 按 `(100)` 密勒指数切出 4 层表面薄片（`P4/nmm`，8 原子）及基础间距（`vesta_build_slab`）。 | 在同一 4 层切面基础上居中原子并拉长至 15 Å 总真空层，同视角对比一目了然（`vesta_add_vacuum`）。 |
+| `uv run vesta-mcp slab nacl.cif slab.cif -m 1,0,0 --min-slab 10 --min-vacuum 2` | `uv run vesta-mcp vacuum slab.cif slab_vac.cif -v 15 --axis 2` |
+
+#### 环境诊断、结构检查、格式转换与 MCP 协议（`doctor` / `inspect` / `convert` / `serve`）
+
+| `doctor` — 环境一键诊断 | `inspect` — 离线结构信息提取 |
+| :---: | :---: |
+| ![vesta-mcp doctor 输出](docs/assets/showcase-doctor.svg) | ![vesta-mcp inspect 输出](docs/assets/showcase-inspect.svg) |
+| 自动检测本机 VESTA 版本并完成无界面 CIF 探针校验，兼容 Windows `-nogui` 退出码（`vesta_doctor`）。 | 基于 ASE / pymatgen 离线提取化学式、元素计数、晶格参数、体积与空间群（`vesta_inspect`）。 |
+| `uv run vesta-mcp doctor` | `uv run vesta-mcp inspect nacl.cif` |
+
+| `convert` — 无界面多格式互转 | `serve` — MCP Server 与 AI Agent 接入 |
+| :---: | :---: |
+| ![vesta-mcp convert 输出](docs/assets/showcase-convert.svg) | ![vesta-mcp serve 工具与协议](docs/assets/showcase-mcp.svg) |
+| 无 GUI 弹窗原子落盘完成 `.cif` 到 `.vasp`/POSCAR、`.xyz`、`.vesta` 格式转换（`vesta_convert`）。 | 通过 stdio JSON-RPC 2.0 暴露全部 7 个强 Schema 校验工具，直连 Orca、Claude Desktop、Codex、Cursor。 |
+| `uv run vesta-mcp convert nacl.cif nacl.vesta` | `uv run vesta-mcp serve` |
 
 ## 安装与配置
 

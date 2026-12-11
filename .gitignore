@@ -20,6 +20,7 @@ outputs/
 *.tmp
 *.png
 !docs/assets/*.png
+!docs/assets/*.svg
 *.jpg
 *.tif
 *.eps

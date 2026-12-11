@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="vesta-mcp convert headless format conversions for NaCl">
+  <rect x="1" y="1" width="638" height="358" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <rect x="2" y="2" width="636" height="36" rx="10" fill="#161b22"/>
+  <rect x="2" y="24" width="636" height="14" fill="#161b22"/>
+  <line x1="1" y1="38" x2="639" y2="38" stroke="#30363d" stroke-width="1"/>
+
+  <circle cx="22" cy="20" r="5.5" fill="#ff5f56"/>
+  <circle cx="40" cy="20" r="5.5" fill="#ffbd2e"/>
+  <circle cx="58" cy="20" r="5.5" fill="#27c93f"/>
+  <text x="78" y="24" fill="#8b949e" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">vesta-mcp convert — Headless Conversion</text>
+
+  <rect x="496" y="9" width="128" height="22" rx="11" fill="#132e21" stroke="#2ea043" stroke-width="1"/>
+  <text x="560" y="24" text-anchor="middle" fill="#3fb950" font-size="11.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">3 FORMATS · OK</text>
+
+  <rect x="24" y="54" width="592" height="76" rx="8" fill="#161b22" stroke="#21262d" stroke-width="1"/>
+  <text x="40" y="80" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"><tspan fill="#3fb950">$</tspan><tspan fill="#f0f6fc"> uv run vesta-mcp convert nacl.cif nacl.vasp</tspan></text>
+  <text x="40" y="108" fill="#3fb950" font-size="12.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">✓ ok=True</text>
+  <text x="148" y="108" fill="#e6edf3" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">nacl.vasp</text>
+  <text x="274" y="108" fill="#ffa657" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">702 B</text>
+  <text x="366" y="108" fill="#d2a8ff" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">0.45 s</text>
+  <text x="454" y="108" fill="#8b949e" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">-nogui -o</text>
+
+  <rect x="24" y="140" width="592" height="76" rx="8" fill="#161b22" stroke="#21262d" stroke-width="1"/>
+  <text x="40" y="166" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"><tspan fill="#3fb950">$</tspan><tspan fill="#f0f6fc"> uv run vesta-mcp convert nacl.cif nacl.xyz</tspan></text>
+  <text x="40" y="194" fill="#3fb950" font-size="12.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">✓ ok=True</text>
+  <text x="148" y="194" fill="#e6edf3" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">nacl.xyz</text>
+  <text x="274" y="194" fill="#ffa657" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">2,293 B</text>
+  <text x="366" y="194" fill="#d2a8ff" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">0.38 s</text>
+  <text x="454" y="194" fill="#8b949e" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">-nogui -o</text>
+
+  <rect x="24" y="226" width="592" height="76" rx="8" fill="#161b22" stroke="#21262d" stroke-width="1"/>
+  <text x="40" y="252" font-size="13" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"><tspan fill="#3fb950">$</tspan><tspan fill="#f0f6fc"> uv run vesta-mcp convert nacl.cif nacl.vesta</tspan></text>
+  <text x="40" y="280" fill="#3fb950" font-size="12.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">✓ ok=True</text>
+  <text x="148" y="280" fill="#e6edf3" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">nacl.vesta</text>
+  <text x="274" y="280" fill="#ffa657" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">5,524 B</text>
+  <text x="366" y="280" fill="#d2a8ff" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">0.29 s</text>
+  <text x="454" y="280" fill="#8b949e" font-size="12.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">-nogui -save</text>
+
+  <line x1="20" y1="320" x2="620" y2="320" stroke="#21262d" stroke-width="1"/>
+  <circle cx="30" cy="339" r="4" fill="#3fb950"/>
+  <text x="42" y="343" fill="#8b949e" font-size="12" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace">Staged temp write + atomic commit · 0 GUI popups · NaCl CIF</text>
+</svg>

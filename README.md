@@ -39,13 +39,35 @@ flowchart LR
 
 ### Visual Showcase
 
-End-to-end modeling and rendering comparison generated from a public synthetic rocksalt NaCl unit cell (`Fm-3m`, `a = 5.6402 Å`, all 456×387 px PNGs):
+All 8 core capabilities demonstrated on a public synthetic rocksalt NaCl unit cell (`Fm-3m`, `a = 5.6402 Å`, 8 atoms) using real CLI/MCP runs:
 
-| Original Unit Cell (8 atoms) | 2×2×2 Supercell (64 atoms) | (100) Slab + 15 Å Vacuum |
-| :---: | :---: | :---: |
-| ![Original NaCl unit cell](docs/assets/nacl-sample.png) | ![NaCl 2x2x2 supercell](docs/assets/nacl-supercell.png) | ![NaCl 100 slab with vacuum](docs/assets/nacl-slab-vacuum.png) |
-| Rocksalt NaCl (`a = 5.6402 Å`) | Expanded cell (`a = 11.2804 Å`) | 4-layer slab centered in `c = 23.46 Å` |
-| `uv run vesta-mcp render nacl.cif nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` | `uv run vesta-mcp supercell nacl.cif supercell.cif -s 2,2,2 && uv run vesta-mcp render supercell.cif nacl-supercell.png --rotate-x 18 --rotate-y 28 --scale 0.75` | `uv run vesta-mcp slab nacl.cif slab.cif -m 1,0,0 --min-slab 10 --min-vacuum 10 && uv run vesta-mcp vacuum slab.cif slab_vac.cif -v 15 --axis 2 && uv run vesta-mcp render slab_vac.cif nacl-slab-vacuum.png --rotate-x -75 --rotate-y 18 --scale 0.8` |
+#### Crystal Modeling & 3D Rendering (`render` / `supercell` / `slab` / `vacuum`)
+
+| `render` — Controlled 3D Rendering (456×387 PNG) | `supercell` — 2×2×2 Supercell Expansion (64 atoms) |
+| :---: | :---: |
+| ![Original NaCl unit cell render](docs/assets/nacl-sample.png) | ![NaCl 2x2x2 supercell render](docs/assets/nacl-supercell.png) |
+| Custom rotation & zoom framing on structure files or `.vesta` scene templates (`vesta_render`). | Expands the 8-atom unit cell to 64 atoms with `a = 11.2804 Å` (`vesta_build_supercell`). |
+| `uv run vesta-mcp render nacl.cif nacl-sample.png --rotate-x 18 --rotate-y 28 --scale 0.6` | `uv run vesta-mcp supercell nacl.cif supercell.cif -s 2,2,2` |
+
+| `slab` — (100) Surface Slab Cleavage (`c = 16.92 Å`) | `vacuum` — 15 Å Total Vacuum Padding (`c = 23.46 Å`) |
+| :---: | :---: |
+| ![NaCl 100 surface slab render](docs/assets/nacl-slab.png) | ![NaCl 100 slab with 15 A vacuum render](docs/assets/nacl-slab-vacuum.png) |
+| Cleaves a 4-layer `(100)` surface slab (`P4/nmm`, 8 atoms) with base spacing (`vesta_build_slab`). | Centers the same slab and extends total c-axis vacuum to 15 Å under identical camera angles (`vesta_add_vacuum`). |
+| `uv run vesta-mcp slab nacl.cif slab.cif -m 1,0,0 --min-slab 10 --min-vacuum 2` | `uv run vesta-mcp vacuum slab.cif slab_vac.cif -v 15 --axis 2` |
+
+#### Diagnostics, Inspection, Conversion & MCP Server (`doctor` / `inspect` / `convert` / `serve`)
+
+| `doctor` — Environment Diagnostics | `inspect` — Offline Structure Inspection |
+| :---: | :---: |
+| ![vesta-mcp doctor output](docs/assets/showcase-doctor.svg) | ![vesta-mcp inspect output](docs/assets/showcase-inspect.svg) |
+| Detects local VESTA version and verifies headless CIF conversion with Windows `-nogui` handling (`vesta_doctor`). | Extracts formula, composition, lattice parameters, volume, and space group via ASE/pymatgen (`vesta_inspect`). |
+| `uv run vesta-mcp doctor` | `uv run vesta-mcp inspect nacl.cif` |
+
+| `convert` — Headless Multi-Format Conversion | `serve` — MCP Server & AI Agent Integration |
+| :---: | :---: |
+| ![vesta-mcp convert output](docs/assets/showcase-convert.svg) | ![vesta-mcp serve MCP tools](docs/assets/showcase-mcp.svg) |
+| Converts `.cif` to `.vasp`/POSCAR, `.xyz`, and `.vesta` via staged atomic writes with zero GUI popups (`vesta_convert`). | Exposes all 7 schema-validated tools over stdio JSON-RPC 2.0 for Orca, Claude Desktop, Codex, and Cursor. |
+| `uv run vesta-mcp convert nacl.cif nacl.vesta` | `uv run vesta-mcp serve` |
 
 ## Installation & Setup
 
