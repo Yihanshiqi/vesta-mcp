@@ -187,4 +187,4 @@ uv run pytest
 
 ## 开源协议
 
-基于 [MIT License](LICENSE) 发布。
+基于 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 发布。
