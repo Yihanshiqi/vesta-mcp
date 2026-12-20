@@ -187,4 +187,4 @@ See [PLAN.md](PLAN.md) for the roadmap and [PROGRESS.md](PROGRESS.md) for verifi
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
