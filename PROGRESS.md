@@ -30,7 +30,7 @@ Locked dependency sync and Ruff passed. Windows passed all 44 tests with VESTA 3
 
 ## Phase 3 — Complete
 
-- Added MIT `LICENSE` (`Copyright (c) 2026 Yihanshiqi`), bilingual documentation (`README.md`, `README.zh-CN.md`), and the AI agent operational guide (`docs/SKILL.md`), synced 1:1 with `cli.py` (8 subcommands) and `server.py` (7 MCP tools).
+- Added MIT + NO CLAUDE `LICENSE` (MITNC-1.0; originally MIT, switched 2026-12-20) (`Copyright (c) 2026 Yihanshiqi`), bilingual documentation (`README.md`, `README.zh-CN.md`), and the AI agent operational guide (`docs/SKILL.md`), synced 1:1 with `cli.py` (8 subcommands) and `server.py` (7 MCP tools).
 - Performed live Windows visual acceptance using generated public rocksalt NaCl (`a = 5.6402 Å`) and diamond Si (`a = 5.4309 Å`) CIFs (all 456×387 px):
   - Default unscaled NaCl (`57,321` B) and rotated `--scale 1.15` NaCl (`156,582` B) / Si (`136,895` B) clipped edge atoms against the viewport border.
   - Adjusting rotated framing to `--rotate-x 18 --rotate-y 28 --scale 0.6` produced cleanly centered, unclipped renders for both NaCl (`69,181` B) and Si (`59,142` B) with crisp lighting, white background, visible axes indicator, and zero overlay artifacts.
