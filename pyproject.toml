@@ -7,7 +7,7 @@ name = "vesta-mcp"
 version = "0.1.0"
 description = "Minimal MCP server and CLI wrapper for VESTA crystal structure visualization, conversion, and modeling."
 readme = "README.md"
-license = { text = "MIT" }
+license = { text = "LicenseRef-MITNC-1.0" }
 requires-python = ">=3.10"
 dependencies = [
     "mcp",
