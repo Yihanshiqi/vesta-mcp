@@ -66,7 +66,7 @@ All 8 core capabilities demonstrated on a public synthetic rocksalt NaCl unit ce
 | `convert` — Headless Multi-Format Conversion | `serve` — MCP Server & AI Agent Integration |
 | :---: | :---: |
 | ![vesta-mcp convert output](docs/assets/showcase-convert.svg) | ![vesta-mcp serve MCP tools](docs/assets/showcase-mcp.svg) |
-| Converts `.cif` to `.vasp`/POSCAR, `.xyz`, and `.vesta` via staged atomic writes with zero GUI popups (`vesta_convert`). | Exposes all 7 schema-validated tools over stdio JSON-RPC 2.0 for Orca, Claude Desktop, Codex, and Cursor. |
+| Converts `.cif` to `.vasp`/POSCAR, `.xyz`, and `.vesta` via staged atomic writes with zero GUI popups (`vesta_convert`). | Exposes all 7 schema-validated tools over stdio JSON-RPC 2.0 for Orca, Codex, and Cursor. |
 | `uv run vesta-mcp convert nacl.cif nacl.vesta` | `uv run vesta-mcp serve` |
 
 ## Installation & Setup
@@ -143,7 +143,7 @@ Start the stdio server with `uv run vesta-mcp serve`. All 7 tools return structu
 
 ### MCP Client Configuration
 
-Compatible with Orca, Claude Desktop, Codex, Cursor, and other stdio MCP clients:
+Compatible with Orca, Codex, Cursor, and other stdio MCP clients:
 
 ```json
 {
