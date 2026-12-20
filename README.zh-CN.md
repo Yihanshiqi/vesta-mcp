@@ -66,7 +66,7 @@ flowchart LR
 | `convert` — 无界面多格式互转 | `serve` — MCP Server 与 AI Agent 接入 |
 | :---: | :---: |
 | ![vesta-mcp convert 输出](docs/assets/showcase-convert.svg) | ![vesta-mcp serve 工具与协议](docs/assets/showcase-mcp.svg) |
-| 无 GUI 弹窗原子落盘完成 `.cif` 到 `.vasp`/POSCAR、`.xyz`、`.vesta` 格式转换（`vesta_convert`）。 | 通过 stdio JSON-RPC 2.0 暴露全部 7 个强 Schema 校验工具，直连 Orca、Claude Desktop、Codex、Cursor。 |
+| 无 GUI 弹窗原子落盘完成 `.cif` 到 `.vasp`/POSCAR、`.xyz`、`.vesta` 格式转换（`vesta_convert`）。 | 通过 stdio JSON-RPC 2.0 暴露全部 7 个强 Schema 校验工具，直连 Orca、Codex、Cursor。 |
 | `uv run vesta-mcp convert nacl.cif nacl.vesta` | `uv run vesta-mcp serve` |
 
 ## 安装与配置
@@ -143,7 +143,7 @@ uv run vesta-mcp render slab_vac.vesta preview.png --rotate-x 18 --rotate-y 28 -
 
 ### MCP 客户端配置示例
 
-适用于 Orca、Claude Desktop、Codex、Cursor 等支持 stdio 的 MCP 客户端：
+适用于 Orca、Codex、Cursor 等支持 stdio 的 MCP 客户端：
 
 ```json
 {
