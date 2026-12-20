@@ -1,7 +1,7 @@
 # VESTA-mcp Roadmap
 
 ## Phase 1: Environment, Core Engine & CLI
-- Isolated `uv` environment (`.venv`, `uv.lock`) with MIT license, `mcp`, `ase`, `pymatgen`, `pytest`, `ruff`.
+- Isolated `uv` environment (`.venv`, `uv.lock`) with MIT + NO CLAUDE License (MITNC-1.0), `mcp`, `ase`, `pymatgen`, `pytest`, `ruff`.
 - `locator.py`: locate local VESTA binary and run headless connectivity check.
 - `runner.py`:
   - `convert_structure`: headless `-nogui -i <in> -o <out>` (or `-save` for `.vesta`), validated by non-empty output file rather than exit code.
@@ -20,6 +20,6 @@
 - Acceptance: automated regression suite covering style patching and structure transformations.
 
 ## Phase 4: Packaging, Docs & Release Readiness
-- Client configuration templates (Claude Desktop, Cursor, Antigravity/Orca MCP).
+- Client configuration templates (Cursor, Antigravity/Orca MCP).
 - Cross-platform path handling notes (Windows/macOS/Linux), CI workflow, and release packaging checks.
 - Acceptance: clean install from wheel/sdist, documented quickstart, zero untracked artifacts.
